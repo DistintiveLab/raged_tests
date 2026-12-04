@@ -1,0 +1,680 @@
+---
+title: "Sumário Executivo"
+params:
+  comp: 202610
+  ins: "/home/borges/ddd/insumos"
+output:
+  html_document:
+    theme: null
+    self_contained: true
+    toc: false
+    number_sections: false
+---
+
+<style>
+body {
+  font-family: Arial, Helvetica, sans-serif;
+  font-size: 15px;
+  line-height: 1.5;
+  color: #1a1a1a;
+  max-width: 960px;
+  margin: 2em auto;
+  padding: 0 1.2em;
+}
+h1 {
+  color: #1b6ca8;
+  font-size: 1.45em;
+  border-bottom: 2px solid #1b6ca8;
+  padding-bottom: .25em;
+  margin-top: 2em;
+}
+h1.title { display: none; }
+table { border-collapse: collapse; margin: 1em 0; font-size: .9em; }
+th, td { border: 1px solid #999999; padding: 3px 10px; text-align: right; }
+thead th { background: #1b6ca8; color: #ffffff; text-align: center; }
+th:first-child, td:first-child { text-align: left; }
+ul { margin: 4px 0 12px 0; padding-left: 22px; }
+li { margin: 2px 0; }
+.capa { text-align: center; margin: 80px 0 60px 0; }
+.capa .titulo { font-size: 34px; font-weight: bold; letter-spacing: 3px; color: #1b6ca8; }
+.capa .sub { font-size: 22px; font-weight: bold; margin-top: 24px; }
+.capa .sub2 { font-size: 17px; color: #444444; margin-top: 4px; }
+.capa .ref { font-size: 16px; margin-top: 28px; }
+.capa img { margin-top: 30px; width: 170px; }
+p > img { display: block; margin: 0 auto; }
+.duas-col { display: flex; gap: 28px; margin: 1em 0; }
+.duas-col > div { flex: 1; }
+.grid2 { display: grid; grid-template-columns: 1fr 1fr; column-gap: 26px; }
+.grid2 img { width: 100%; }
+.footnotes { font-size: .88em; color: #333333; }
+</style>
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = FALSE, warning = FALSE, message = FALSE,
+                      fig.align = "center", dpi = 150)
+source("R/gerar_tabelas_graficos.R")
+library(ggplot2)
+
+comp <- as.integer(params$comp)
+ins <- params$ins
+ano <- comp %/% 100L
+mes <- comp %% 100L
+mes_nome <- MESES_NOME[mes]
+mes_cap <- paste0(toupper(substr(mes_nome, 1, 1)), substr(mes_nome, 2, nchar(mes_nome)))
+mes_abr <- substr(mes_nome, 1, 3)
+comp_menos <- function(c, k) {
+  tot <- (as.integer(c) %/% 100L) * 12L + (as.integer(c) %% 100L) - 1L - as.integer(k)
+  (tot %/% 12L) * 100L + tot %% 12L + 1L
+}
+comp_ant <- .comp_anterior(comp)
+mes_ant_abr <- substr(MESES_NOME[comp_ant %% 100L], 1, 3)
+comp_ini_12m <- comp_menos(comp, 11L)
+mes_ini_12m <- MESES_NOME[comp_ini_12m %% 100L]
+ano_ini_12m <- comp_ini_12m %/% 100L
+
+fmt <- function(x) formatC(as.numeric(x), format = "d", big.mark = ".",
+                            decimal.mark = ",")
+fmt_sinal <- function(x) ifelse(x >= 0, paste0("+", fmt(x)), paste0("-", fmt(-x)))
+fmt2 <- function(x) formatC(as.numeric(x), digits = 2, format = "f",
+                            decimal.mark = ",", big.mark = ".")
+pct <- function(x) paste0(fmt2(x), "%")
+pct_sinal <- function(x) paste0(ifelse(x >= 0, "+", ""), fmt2(x), "%")
+as_num <- function(x) suppressWarnings(as.numeric(x))
+limpa <- function(x) gsub("\\s+", " ", trimws(x))
+desesc <- function(x) {
+  x <- gsub("&gt;", ">", x, fixed = TRUE)
+  x <- gsub("&lt;", "<", x, fixed = TRUE)
+  gsub("&amp;", "&", x, fixed = TRUE)
+}
+esc <- function(x) {
+  x <- gsub("&", "&amp;", x, fixed = TRUE)
+  x <- gsub("<", "&lt;", x, fixed = TRUE)
+  gsub(">", "&gt;", x, fixed = TRUE)
+}
+extenso <- c("zero", "um", "dois", "três", "quatro", "cinco")
+neg_ext <- function(n) {
+  n <- as.integer(n)
+  if (n >= 0 && n <= 5) extenso[n + 1] else as.character(n)
+}
+```
+
+```{r ler-tabelas, include=FALSE}
+arq_tg <- resolve_arq(file.path(ins, sprintf("Tabelas e Gráficos %s de %d.xlsx",
+                                             mes_nome, ano)))
+wb <- openxlsx2::wb_load(arq_tg)
+ler_v <- function(aba, refs) .ler_cc(wb, aba, refs)
+# reshape row-major: refs devem seguir a ordem linha a linha (bug clássico: byrow).
+# Retorna matriz character (a 1ª coluna costuma ser rótulo): converter com as_num.
+ler_m <- function(aba, linhas, colunas) {
+  refs <- unlist(lapply(linhas, function(l) paste0(colunas, l)))
+  matrix(.ler_cc(wb, aba, refs), nrow = length(linhas), ncol = length(colunas),
+         byrow = TRUE, dimnames = list(NULL, colunas))
+}
+num_m <- function(m) {
+  matrix(as_num(as.vector(m)), nrow = nrow(m), ncol = ncol(m),
+         dimnames = list(NULL, colnames(m)))
+}
+
+# Tabela 1: A2:D2 headers; A3:D16 dados (14 linhas; A3 tem espaço duplo)
+m1 <- ler_m("Tabela 1", 3:16, c("A", "B", "C", "D"))
+t1 <- data.frame(grup = limpa(m1[, "A"]), adm = as_num(m1[, "B"]),
+                 desl = as_num(m1[, "C"]), saldo = as_num(m1[, "D"]),
+                 stringsAsFactors = FALSE)
+
+# Tabela 2 (bloco 2): B40:G40 regiões, H40 vazio -> "Total" hardcoded
+reg2 <- c(limpa(ler_v("Tabela 2", sprintf("%s40", LETTERS[2:7]))), "Total")
+m2 <- ler_m("Tabela 2", 41:54, LETTERS[1:8])
+t2 <- data.frame(grup = limpa(m2[, "A"]), num_m(m2[, LETTERS[2:8], drop = FALSE]),
+                 stringsAsFactors = FALSE, check.names = FALSE)
+names(t2) <- c("grup", reg2)
+
+# Tabela 3: B2:F2 headers; B3:F36 (34 linhas; F35 é traço -> NA)
+m3 <- ler_m("Tabela 3", 3:36, c("B", "C", "D", "E", "F"))
+t3 <- data.frame(uf = limpa(m3[, "B"]), adm = as_num(m3[, "C"]),
+                 desl = as_num(m3[, "D"]), saldo = as_num(m3[, "E"]),
+                 var = as_num(m3[, "F"]), stringsAsFactors = FALSE)
+
+# Tabela 4: A2:D2 headers; A3:D14 (12 linhas). D = salário anterior deflacionado
+m4 <- ler_m("Tabela 4", 3:14, c("A", "B", "C", "D"))
+t4 <- data.frame(grup = limpa(m4[, "A"]), sal = as_num(m4[, "B"]),
+                 var = as_num(m4[, "C"]), ant = as_num(m4[, "D"]),
+                 stringsAsFactors = FALSE)
+sal_tot <- t4$sal[12]
+sal_var_tot <- t4$var[12]
+sal_ant <- t4$ant[12]
+sal_dif <- sal_tot - sal_ant
+
+# Tabela 5: B2:D2 headers; B3:D35 (33 linhas; última = Brasil)
+m5 <- ler_m("Tabela 5", 3:35, c("B", "C", "D"))
+t5 <- data.frame(uf = limpa(m5[, "B"]), sal = as_num(m5[, "C"]),
+                 var = as_num(m5[, "D"]), stringsAsFactors = FALSE)
+
+# Tabela 6: B2:E2 headers; B3:E5 (3 linhas)
+m6 <- ler_m("Tabela 6", 3:5, c("B", "C", "D", "E"))
+t6 <- data.frame(vinc = limpa(m6[, "B"]), adm = as_num(m6[, "C"]),
+                 desl = as_num(m6[, "D"]), saldo = as_num(m6[, "E"]),
+                 stringsAsFactors = FALSE)
+
+# aba Gráficos: B = rótulo, C/D/E = adm/desl/saldo
+ler_graf <- function(linhas) {
+  m <- ler_m("Gráficos", linhas, c("B", "C", "D", "E"))
+  data.frame(rot = desesc(limpa(m[, "B"])), adm = as_num(m[, "C"]),
+             desl = as_num(m[, "D"]), saldo = as_num(m[, "E"]),
+             stringsAsFactors = FALSE)
+}
+g_sexo <- ler_graf(7:8)
+g_grau <- ler_graf(11:18)
+g_fx <- ler_graf(c(20:22, 24:27))  # linha 23 = subtotal "30 anos ou mais", pular
+g_def <- ler_graf(29:35)
+g_raca <- ler_graf(37:43)
+g_sal <- ler_graf(45:52)
+sem_ni <- function(d) d[!grepl("^nao (ident|inform)", .norm(d$rot)), , drop = FALSE]
+g_grau <- sem_ni(g_grau)
+g_raca <- sem_ni(g_raca)
+g_sal <- sem_ni(g_sal)
+
+# Figura 1 (página 1 da apresentação): C39:D43
+fig1 <- data.frame(grup = limpa(ler_v("Figura 1 - Página 1", sprintf("C%d", 39:43))),
+                   saldo = as_num(ler_v("Figura 1 - Página 1", sprintf("D%d", 39:43))),
+                   stringsAsFactors = FALSE)
+
+plot_saldo <- function(d, base = 11) {
+  d$rot <- factor(d$rot, levels = rev(d$rot))
+  ggplot(d, aes(x = saldo, y = rot, fill = saldo >= 0)) +
+    geom_col(width = 0.62) +
+    geom_text(aes(label = fmt_sinal(saldo), hjust = ifelse(saldo >= 0, -0.18, 1.18)),
+              size = 3) +
+    scale_fill_manual(values = c(`FALSE` = "#b22222", `TRUE` = "#1b6ca8"),
+                      guide = "none") +
+    scale_x_continuous(labels = function(x) formatC(x, format = "d", big.mark = "."),
+                       expand = expansion(mult = c(0.14, 0.14))) +
+    theme_minimal(base_size = base) +
+    theme(axis.title = element_blank(), panel.grid.minor = element_blank(),
+          panel.grid.major.y = element_blank(),
+          axis.text.y = element_text(size = rel(0.8)))
+}
+```
+
+```{r serie71, include=FALSE}
+# Tabelas_<comp>.xlsx: ler a 7.1 SEMPRE por endereço de célula (.ler_cc + nome_col),
+# nunca por readxl — o readxl compacta colunas vazias neste arquivo.
+arq_tb <- resolve_arq(file.path(ins, sprintf("Tabelas_%d.xlsx", comp)))
+wb71 <- openxlsx2::wb_load(arq_tb)
+serie71 <- function(c) {
+  i <- (as.integer(c) %/% 100L - 2020L) * 12L + as.integer(c) %% 100L
+  v <- as_num(.ler_cc(wb71, "Tabela 7.1", paste0(nome_col(5L * (i - 1L) + 2:6), 2)))
+  setNames(v, c("estoque", "adm", "desl", "saldo", "var"))
+}
+serie_campo <- function(cs, campo) {
+  vapply(cs, function(c) serie71(c)[[campo]], numeric(1))
+}
+s71 <- serie71(comp)
+est <- s71[["estoque"]]
+est_var <- s71[["var"]]
+
+acum_comp <- ano * 100L + 1L:mes
+acum <- sapply(c("adm", "desl", "saldo"), function(k) sum(serie_campo(acum_comp, k)))
+m12_comp <- comp_menos(comp, 11:0)
+m12 <- sapply(c("adm", "desl", "saldo"), function(k) sum(serie_campo(m12_comp, k)))
+
+tot_adm <- t1$adm[14]
+tot_desl <- t1$desl[14]
+tot_saldo <- t1$saldo[14]
+checar <- function(a, b, msg) {
+  if (!isTRUE(all.equal(as.numeric(a), as.numeric(b))))
+    stop("Conferência falhou: ", msg, " (obtido ", a, "; esperado ", b, ")")
+}
+checar(tot_adm, s71[["adm"]], "total de admissões (Tabela 1 vs 7.1)")
+checar(tot_saldo, s71[["saldo"]], "total do saldo (Tabela 1 vs 7.1)")
+checar(t3$var[34], s71[["var"]], "variação total (Tabela 3 vs 7.1)")
+checar(t6$saldo[1], tot_saldo, "saldo total (Tabela 6 vs Tabela 1)")
+checar(as_num(ler_v("Tabela 2", "H54")), tot_saldo, "total da Tabela 2 vs Tabela 1")
+checar(t6$adm[2] + t6$adm[3], tot_adm, "admissões típicas + atípicas vs Tabela 1")
+```
+
+```{r narrativas, include=FALSE}
+sinal_word <- if (tot_saldo >= 0) "aumento" else "redução"
+saldo_word <- if (tot_saldo >= 0) "positivo" else "negativo"
+
+i5 <- c(1, 2, 4, 5, 6)
+g5 <- data.frame(nome = c("Agropecuária", "Indústria", "Construção", "Comércio",
+                          "Serviços"),
+                 saldo = t1$saldo[i5], stringsAsFactors = FALSE)
+g5 <- g5[order(-g5$saldo), , drop = FALSE]
+itens5 <- sprintf("%s (%s postos)", g5$nome, fmt_sinal(g5$saldo))
+n_pos5 <- sum(g5$saldo >= 0)
+n_neg5 <- sum(g5$saldo < 0)
+art5 <- c(Agropecuária = "a", Indústria = "a", Construção = "a",
+          Comércio = "o", Serviços = "os")
+if (n_pos5 == 5) {
+  frase5 <- sprintf("todos os cinco registraram saldos positivos, conforme a seguir: %s.",
+                    paste(itens5, collapse = "; "))
+} else if (n_neg5 == 5) {
+  frase5 <- sprintf("todos os cinco registraram saldos negativos, conforme a seguir: %s.",
+                    paste(itens5, collapse = "; "))
+} else if (n_pos5 == 4) {
+  j <- which(g5$saldo < 0)
+  frase5 <- sprintf("quatro registraram saldos positivos, conforme a seguir: %s. Por outro lado, %s %s apresentou saldo negativo (%s postos).",
+                    paste(itens5[g5$saldo >= 0], collapse = "; "),
+                    art5[[g5$nome[j]]], g5$nome[j], fmt_sinal(min(g5$saldo)))
+} else if (n_pos5 == 1) {
+  frase5 <- sprintf("um registrou saldo positivo e %s registraram saldos negativos, conforme a seguir: %s.",
+                    neg_ext(n_neg5), paste(itens5, collapse = "; "))
+} else {
+  frase5 <- sprintf("%s registraram saldos positivos e %s registraram saldos negativos, conforme a seguir: %s.",
+                    neg_ext(n_pos5), neg_ext(n_neg5), paste(itens5, collapse = "; "))
+}
+
+i_reg <- c(1, 9, 19, 24, 28)
+i_uf <- c(2:8, 10:18, 20:23, 25:27, 29:32)
+regs <- t3[i_reg, c("uf", "saldo", "var")]
+regs_pos <- regs[regs$saldo >= 0, , drop = FALSE]
+regs_neg <- regs[regs$saldo < 0, , drop = FALSE]
+regs_ord <- rbind(regs_pos[order(-regs_pos$saldo), , drop = FALSE],
+                  regs_neg[order(-regs_neg$saldo), , drop = FALSE])
+n_reg_pos <- nrow(regs_pos)
+if (n_reg_pos == 5) {
+  frase_reg <- "todas as 5 regiões brasileiras apresentaram saldos positivos, a saber:"
+} else if (n_reg_pos == 0) {
+  frase_reg <- "todas as 5 regiões brasileiras apresentaram saldos negativos, a saber:"
+} else if (n_reg_pos == 1) {
+  frase_reg <- "apenas uma das 5 regiões brasileiras apresentou saldo positivo, a saber:"
+} else {
+  ext_f <- c("uma", "duas", "três", "quatro")
+  if (n_reg_pos == 4) {
+    frase_reg <- sprintf("quatro das 5 regiões brasileiras apresentaram saldos positivos e apenas %s apresentou saldo negativo, a saber:",
+                        ext_f[5 - n_reg_pos])
+  } else {
+    frase_reg <- sprintf("%s das 5 regiões brasileiras apresentaram saldos positivos e %s saldos negativos, a saber:",
+                         ext_f[n_reg_pos], ext_f[5 - n_reg_pos])
+  }
+}
+
+ufs <- t3[i_uf, c("uf", "saldo", "var")]
+n_uf_pos <- sum(ufs$saldo >= 0)
+uf_maior <- head(ufs[order(-ufs$saldo), , drop = FALSE], 3)
+uf_menor <- head(ufs[order(ufs$saldo), , drop = FALSE], 3)
+uf_varma <- head(ufs[order(-ufs$var), , drop = FALSE], 3)
+uf_varme <- head(ufs[order(ufs$var), , drop = FALSE], 3)
+if (n_uf_pos == 27) {
+  frase_uf <- sprintf("Em <strong>%s/%d,</strong> todas as <strong>27 Unidades Federativas</strong> registraram saldos <strong>positivos</strong>.",
+                      mes_nome, ano)
+} else {
+  frase_uf <- sprintf("Em <strong>%s/%d,</strong> das <strong>27 Unidades Federativas, %d</strong> registraram saldos <strong>positivos</strong>.",
+                      mes_nome, ano, n_uf_pos)
+}
+
+sx_h <- g_sexo$saldo[1]
+sx_m <- g_sexo$saldo[2]
+fx_max <- g_fx[which.max(g_fx$saldo), , drop = FALSE]
+grau_max <- g_grau[which.max(g_grau$saldo), , drop = FALSE]
+sal_max <- g_sal[which.max(g_sal$saldo), , drop = FALSE]
+if (.norm(grau_max$rot) == "medio completo") {
+  grau_frase <- sprintf("O ensino médio completo apresentou saldo de %s postos.",
+                        fmt_sinal(grau_max$saldo))
+} else {
+  grau_frase <- sprintf("O grau de instrução com maior saldo foi %s, com %s postos.",
+                        grau_max$rot, fmt_sinal(grau_max$saldo))
+}
+racas <- c("Parda", "Preta", "Branca")
+raca_v <- g_raca$saldo[match(.norm(racas), .norm(g_raca$rot))]
+sal_word <- if (sal_dif >= 0) "um aumento real" else "uma redução real"
+```
+
+<div class="capa">
+<div class="titulo">SUMÁRIO EXECUTIVO</div>
+<div class="sub">NOVO CAGED</div>
+<div class="sub2">Estatísticas Mensais do Emprego Formal</div>
+<div class="ref"><strong>REFERÊNCIA: `r toupper(mes_nome)` DE `r ano`</strong></div>
+<div class="logo">
+
+![](recursos/logo.png)
+
+</div>
+</div>
+
+# Novo Caged - Estatísticas Mensais do Emprego Formal
+
+# Fonte de dados
+
+O Cadastro Geral de Empregados e Desempregados (CAGED), instituído pela
+Lei nº 4.923, de 23 de dezembro de 1965, foi criado como instrumento de
+acompanhamento e fiscalização mensal das admissões e dispensas de
+trabalhadores regidos pela Consolidação das Leis do Trabalho (CLT).
+
+Desde janeiro de 2020, o uso do Sistema do Caged foi substituído
+gradativamente pelo Sistema de Escrituração Digital das Obrigações
+Fiscais, Previdenciárias e Trabalhistas (eSocial). Atualmente, todas as
+empresas estão obrigadas a declarar as movimentações por meio do
+eSocial.
+
+# Sobre o eSocial
+
+O eSocial foi instituído pelo Decreto nº 8.373, de 11 de dezembro de
+2014, com o objetivo de unificar e simplificar a prestação de
+informações relativas a trabalhadores e empresas, bem como o cumprimento
+de obrigações fiscais, previdenciárias e trabalhistas.
+
+# Principais Resultados de `r mes_cap` de `r ano`
+
+De acordo com o Novo Caged (Cadastro Geral de Empregados e
+Desempregados), o emprego celetista no Brasil apresentou **`r sinal_word`**
+em **`r mes_nome` de `r ano`**, registrando **saldo** de
+**`r fmt_sinal(tot_saldo)` postos de trabalho**. Esse resultado decorreu
+de **`r fmt(tot_adm)`** admissões e de **`r fmt(tot_desl)`** desligamentos.
+
+O **estoque**[^1], que é a quantidade total de vínculos celetistas ativos,
+em `r mes_cap` de `r ano` contabilizou **`r fmt(est)` vínculos**, o que
+representa uma variação de **`r pct_sinal(est_var)`** em relação ao
+estoque do mês anterior.
+
+No **acumulado do ano** (janeiro/`r ano` a `r mes_nome`/`r ano`), o saldo foi
+de **`r fmt_sinal(acum[["saldo"]])`** empregos, resultado de
+**`r fmt(acum[["adm"]])`** admissões e **`r fmt(acum[["desl"]])`** desligamentos.
+
+Nos **últimos 12 meses** (`r mes_ini_12m`/`r ano_ini_12m` a `r mes_nome`/`r ano`),
+o saldo foi de **`r fmt_sinal(m12[["saldo"]])`** empregos, resultado de
+**`r fmt(m12[["adm"]])`** admissões e **`r fmt(m12[["desl"]])`** desligamentos.
+
+**Figura 1 – Principais resultados em `r mes_nome` de `r ano`**
+
+```{r figura1, fig.width=8, fig.height=3.4}
+fig1$grup <- factor(fig1$grup, levels = fig1$grup)
+ggplot(fig1, aes(x = grup, y = saldo, fill = saldo >= 0)) +
+  geom_col(width = 0.62) +
+  geom_text(aes(label = fmt_sinal(saldo), vjust = ifelse(saldo >= 0, -0.4, 1.4)),
+            size = 3.2) +
+  scale_fill_manual(values = c(`FALSE` = "#b22222", `TRUE` = "#1b6ca8"),
+                    guide = "none") +
+  scale_y_continuous(labels = function(x) formatC(x, format = "d", big.mark = "."),
+                     expand = expansion(mult = c(0.05, 0.1))) +
+  labs(y = "postos de trabalho") +
+  theme_minimal(base_size = 11) +
+  theme(axis.title.x = element_blank(), panel.grid.minor = element_blank(),
+        panel.grid.major.x = element_blank())
+```
+
+**Grupamento de Atividades Econômicas**
+
+Em `r mes_cap`/`r ano`, dos Cinco grandes Grupamentos de Atividades
+`r frase5`
+
+**Tabela 1 – Saldo de Emprego detalhado por Grupamento de Atividades Econômicas**
+
+**Período: `r mes_nome` de `r ano`**
+
+```{r tabela1}
+cel <- function(x, bold) ifelse(bold, paste0("<b>", x, "</b>"), x)
+b1 <- 1:14 %in% c(1, 2, 4, 5, 6, 14)
+d1 <- data.frame(
+  `Grupamento de Atividades Econômicas` = cel(esc(t1$grup), b1),
+  Admitidos = cel(fmt(t1$adm), b1),
+  Desligados = cel(fmt(t1$desl), b1),
+  Saldo = cel(fmt(t1$saldo), b1),
+  check.names = FALSE, stringsAsFactors = FALSE
+)
+knitr::kable(d1, format = "html", escape = FALSE, row.names = FALSE,
+             align = c("l", "r", "r", "r"))
+```
+
+Fonte: Novo Caged. OBS.: Cumpre informar que dentro do Grupamento
+Indústria geral está inclusa a subcategoria Indústrias de Transformação.
+
+**Tabela 2 – Saldo de Emprego detalhado por Grupamento de Atividades Econômicas e Região**
+
+**Período: `r mes_nome` de `r ano`**
+
+```{r tabela2}
+bt <- 1:14 %in% c(1, 2, 4, 5, 6, 14)
+bc <- c(FALSE, FALSE, FALSE, FALSE, FALSE, FALSE, TRUE)  # coluna Total sempre em negrito
+d2 <- data.frame(`Grupamento de Atividades Econômicas` = cel(esc(t2$grup), bt),
+                 check.names = FALSE, stringsAsFactors = FALSE)
+for (j in seq_along(reg2)) {
+  v <- t2[[j + 1]]
+  d2[[reg2[j]]] <- ifelse(is.na(v), "-", cel(fmt(v), bt | bc[j]))
+}
+knitr::kable(d2, format = "html", escape = FALSE, row.names = FALSE,
+             align = c("l", rep("r", 7)))
+```
+
+Fonte: Novo Caged. OBS.: Cumpre informar que dentro do Grupamento
+Indústria geral está inclusa a subcategoria Indústrias de Transformação.
+
+# Geográfico
+
+Verificou-se em `r mes_cap`/`r ano` que `r frase_reg`
+
+```{r regioes-bullets, results='asis'}
+itens_reg <- sprintf("%s (%s postos, %s)", regs_ord$uf, fmt_sinal(regs_ord$saldo),
+                     pct_sinal(regs_ord$var))
+itens_reg <- ifelse(seq_along(itens_reg) == length(itens_reg),
+                    paste0(itens_reg, "."), paste0(itens_reg, ";"))
+cat(paste0("- ", itens_reg), sep = "\n")
+```
+
+**Figura 2 – Distribuição da Variação relativa por nível geográfico**
+
+**Período: `r mes_nome` de `r ano`**
+
+```{r figura2, fig.width=7.2, fig.height=6.2}
+fig2 <- ufs
+fig2$uf <- factor(fig2$uf, levels = rev(fig2$uf))
+ggplot(fig2, aes(x = var, y = uf, fill = var >= 0)) +
+  geom_col(width = 0.62) +
+  scale_fill_manual(values = c(`FALSE` = "#b22222", `TRUE` = "#1b6ca8"),
+                    guide = "none") +
+  scale_x_continuous(labels = function(x) paste0(fmt2(x), "%")) +
+  theme_minimal(base_size = 11) +
+  theme(axis.title = element_blank(), panel.grid.minor = element_blank(),
+        panel.grid.major.y = element_blank())
+```
+
+Fonte: Novo Caged
+
+```{r uf-bloco, results='asis'}
+li <- function(d) {
+  s <- sprintf("%s: %s postos (%s)", d$uf, fmt_sinal(d$saldo), pct_sinal(d$var))
+  s[length(s)] <- paste0(s[length(s)], ".")
+  paste0("<li>", s, "</li>", collapse = "")
+}
+cat(sprintf(
+  paste0('<div class="duas-col"><div>',
+         '<p>%s</p>',
+         '<p>As UFs <strong>com maior saldo</strong> foram:</p><ul>%s</ul>',
+         '<p>As Unidades Federativas <strong>com menor saldo</strong> foram:</p><ul>%s</ul>',
+         '</div><div>',
+         '<p>Em termos relativos, as Unidades Federativas com <strong>maior</strong> ',
+         '<strong>variação relativa</strong> em relação ao estoque do mês anterior foram:</p>',
+         '<ul>%s</ul>',
+         '<p>As Unidades Federativas que tiveram <strong>menor</strong> ',
+         '<strong>variação relativa</strong> em relação ao estoque do mês anterior ',
+         'foram:</p><ul>%s</ul>',
+         '</div></div>'),
+  frase_uf, li(uf_maior), li(uf_menor), li(uf_varma), li(uf_varme)))
+```
+
+**Tabela 3 – Saldo de emprego detalhado por nível geográfico**
+
+**Período: `r mes_nome` de `r ano`**
+
+Fonte: Novo Caged
+
+```{r tabela3}
+b3 <- (1:34 %in% i_reg) | (1:34 == 34)
+d3 <- data.frame(
+  `Unidade da Federação` = cel(esc(t3$uf), b3),
+  Admitidos = cel(fmt(t3$adm), b3),
+  Desligados = cel(fmt(t3$desl), b3),
+  Saldo = cel(fmt(t3$saldo), b3),
+  `Variação Relativa (%)` = ifelse(is.na(t3$var), "-", cel(fmt2(t3$var), b3)),
+  check.names = FALSE, stringsAsFactors = FALSE
+)
+knitr::kable(d3, format = "html", escape = FALSE, row.names = FALSE,
+             align = c("l", "r", "r", "r", "r"))
+```
+
+# Salário
+
+Para o conjunto do território nacional, o salário médio de admissão em
+`r mes_nome`/`r ano` foi de **R$ `r fmt2(sal_tot)`**. Comparado ao mês
+anterior, houve `r sal_word` de R$ `r fmt2(abs(sal_dif))` no salário médio
+de admissão, uma variação em torno de `r pct(sal_var_tot)`.
+
+**Tabela 4 – Salários médios de Admissão por Grupamento de Atividades Econômicas**
+
+**Período: `r mes_nome` de `r ano`**
+
+```{r tabela4}
+b4 <- 1:12 %in% c(1, 2, 4, 5, 6, 12)
+d4 <- data.frame(
+  `Grupamento de Atividades Econômicas` = cel(esc(t4$grup), b4),
+  `Salário Médio de Admissão (R$)` = cel(fmt2(t4$sal), b4),
+  `Variação Relativa (%)` = ifelse(is.na(t4$var), "-", cel(fmt2(t4$var), b4)),
+  check.names = FALSE, stringsAsFactors = FALSE
+)
+knitr::kable(d4, format = "html", escape = FALSE, row.names = FALSE,
+             align = c("l", "r", "r"))
+```
+
+Fonte: Novo Caged.
+
+\* Salário médio de admissão em valores nominais.
+
+\*\* Para o cálculo da variação real considerou-se a diferença entre o
+salário médio de `r mes_abr`/`r ano` e o salário médio de
+`r mes_ant_abr`/`r ano` deflacionado pelo INPC.
+
+\*\*\* Não incluem valores menores que 0,3 salários mínimos e maiores
+que 150 salários mínimos, assim como vínculos da modalidade
+intermitente.
+
+**Tabela 5 – Salários médios de Admissão por Região e Unidade da Federação**
+
+**Período: `r mes_nome` de `r ano`**
+
+```{r tabela5}
+b5 <- (1:33 %in% i_reg) | (1:33 == 33)
+d5 <- data.frame(
+  `Unidade da Federação` = cel(esc(t5$uf), b5),
+  `Salário Médio de Admissão (R$)` = cel(fmt2(t5$sal), b5),
+  `Variação Relativa (%)` = ifelse(is.na(t5$var), "-", cel(fmt2(t5$var), b5)),
+  check.names = FALSE, stringsAsFactors = FALSE
+)
+knitr::kable(d5, format = "html", escape = FALSE, row.names = FALSE,
+             align = c("l", "r", "r"))
+```
+
+Fonte: Novo Caged.
+
+\* Salário médio de admissão em valores nominais.
+
+\*\* Para o cálculo da variação real considerou-se a diferença entre o
+salário médio de `r mes_abr`/`r ano` e o salário médio de
+`r mes_ant_abr`/`r ano` deflacionado pelo INPC.
+
+\*\*\* Não incluem valores menores que 0,3 salários mínimos e maiores
+que 150 salários mínimos, assim como vínculos da modalidade
+intermitente.
+
+**Características individuais**
+
+Em `r mes_nome`/`r ano`, o saldo `r saldo_word` foi de `r fmt_sinal(tot_saldo)`
+postos. Destes, `r fmt(sx_m)` mulheres e `r fmt(sx_h)` representam os homens. A
+faixa etária com maior saldo foi de `r fx_max$rot`, com
+`r fmt_sinal(fx_max$saldo)` postos. `r grau_frase` No saldo por faixa
+salarial, a faixa de `r sal_max$rot` registrou `r fmt_sinal(sal_max$saldo)`
+postos. Raça/cor Parda obteve saldo de `r fmt_sinal(raca_v[1])` postos,
+seguido de Preta com saldo de `r fmt_sinal(raca_v[2])` postos e Branca com
+saldo `r fmt_sinal(raca_v[3])`.
+
+<div class="grid2">
+<div>
+
+**Saldo por Grau de Instrução**
+
+```{r g-grau, fig.width=5.4, fig.height=2.9}
+plot_saldo(g_grau)
+```
+
+</div>
+<div>
+
+**Saldo por Sexo**
+
+```{r g-sexo, fig.width=5.4, fig.height=1.6}
+plot_saldo(g_sexo)
+```
+
+</div>
+<div>
+
+**Saldo por Tipo de Deficiência**
+
+```{r g-def, fig.width=5.4, fig.height=2.9}
+plot_saldo(g_def)
+```
+
+</div>
+<div>
+
+**Saldo por Faixa Etária**
+
+```{r g-fx, fig.width=5.4, fig.height=2.9}
+plot_saldo(g_fx)
+```
+
+</div>
+
+<div>
+
+**Saldo por Raça ou Cor\***
+
+```{r g-raca, fig.width=5.4, fig.height=2.3}
+plot_saldo(g_raca)
+```
+
+</div>
+<div>
+
+**Saldo por Faixa Salarial\***
+
+```{r g-sal, fig.width=5.4, fig.height=2.9}
+plot_saldo(g_sal)
+```
+
+</div>
+</div>
+
+Fonte: Novo Caged.
+
+\* Não estão inclusos nos gráficos os registros com classificação não
+identificada.
+
+**Típicos e Não típicos**
+
+Em `r mes_nome`/`r ano`, registrou-se `r fmt_sinal(t6$saldo[3])` trabalhadores
+em regimes não típicos de trabalho e `r fmt_sinal(t6$saldo[2])` nos regimes
+típicos de trabalho, conforme abaixo:
+
+```{r tabela6}
+d6 <- data.frame(
+  `Tipo de Vínculo` = esc(t6$vinc),
+  Admissões = fmt(t6$adm),
+  Desligamentos = fmt(t6$desl),
+  Saldo = fmt(t6$saldo),
+  check.names = FALSE, stringsAsFactors = FALSE
+)
+knitr::kable(d6, format = "html", escape = FALSE, row.names = FALSE,
+             align = c("l", "r", "r", "r"))
+```
+
+**Tabela 6 – Típicos e Não Típicos**
+
+\* São considerados não típicos os trabalhadores aprendizes,
+intermitentes, temporários, contratados por CAEPF e com carga horária
+até 30 horas.
+
+[^1]: O estoque apresentado corresponde à série da Tabela 7.1 (Brasil)
+    das Tabelas de divulgação, que incorpora as revisões declaradas até
+    a presente competência e pode diferir do estoque com ajustes
+    declarados citado na nota oficial da publicação.
